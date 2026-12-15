@@ -1,0 +1,327 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1">
+
+<title>CME Scanner</title>
+
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+<style>
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #eef3f8;
+  font-family: Arial, sans-serif;
+  color: #183852;
+}
+
+header {
+  background: #132e49;
+  color: white;
+  padding: 20px;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 24px;
+}
+
+main {
+  max-width: 500px;
+  margin: auto;
+  padding: 15px;
+}
+
+.card {
+  background: white;
+  border-radius: 15px;
+  padding: 15px;
+  margin-bottom: 15px;
+}
+
+#reader {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+button {
+  width: 100%;
+  padding: 18px;
+  border: none;
+  border-radius: 10px;
+  font-size: 17px;
+  font-weight: bold;
+  color: white;
+  background: #1559a4;
+  margin-top: 10px;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+
+.rojo {
+  background: #bd3944;
+}
+
+.verde {
+  background: #168454;
+}
+
+#codigo {
+  font-size: 25px;
+  font-weight: bold;
+  text-align: center;
+  color: #168454;
+  overflow-wrap: anywhere;
+  margin-top: 15px;
+}
+
+#estado {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<header>
+
+<h1>CME Stock Control</h1>
+
+<p>Escaner de materiales</p>
+
+</header>
+
+<main>
+
+<div class="card">
+
+<div id="reader"></div>
+
+<p id="estado">
+Pulse activar camara para comenzar.
+</p>
+
+<div id="codigo"></div>
+
+<button id="btnIniciar"
+        onclick="iniciar()">
+ACTIVAR CAMARA
+</button>
+
+<button id="btnDetener"
+        class="rojo"
+        onclick="detener()"
+        disabled>
+DETENER CAMARA
+</button>
+
+<button id="btnCopiar"
+        class="verde"
+        onclick="copiar()"
+        disabled>
+COPIAR CODIGO
+</button>
+
+</div>
+
+</main>
+
+<script>
+
+let lector = null;
+let activo = false;
+let ocupado = false;
+let detectado = false;
+let ultimoCodigo = "";
+
+function estado(texto) {
+
+  document.getElementById("estado")
+    .textContent = texto;
+
+}
+
+async function iniciar() {
+
+  if (activo || ocupado) return;
+
+  ocupado = true;
+  detectado = false;
+
+  document.getElementById("btnIniciar")
+    .disabled = true;
+
+  try {
+
+    if (typeof Html5Qrcode === "undefined") {
+      throw new Error("Biblioteca no disponible.");
+    }
+
+    if (!lector) {
+
+      lector = new Html5Qrcode("reader", {
+
+        formatsToSupport: [
+
+          Html5QrcodeSupportedFormats.CODE_128,
+          Html5QrcodeSupportedFormats.CODE_39,
+          Html5QrcodeSupportedFormats.CODE_93,
+          Html5QrcodeSupportedFormats.EAN_13,
+          Html5QrcodeSupportedFormats.EAN_8,
+          Html5QrcodeSupportedFormats.UPC_A,
+          Html5QrcodeSupportedFormats.UPC_E,
+          Html5QrcodeSupportedFormats.ITF,
+          Html5QrcodeSupportedFormats.QR_CODE,
+          Html5QrcodeSupportedFormats.DATA_MATRIX
+
+        ],
+
+        verbose: false
+
+      });
+
+    }
+
+    estado("Iniciando camara...");
+
+    await lector.start(
+
+      { facingMode: "environment" },
+
+      {
+        fps: 10,
+        aspectRatio: 1.5
+      },
+
+      function(codigo) {
+
+        if (activo && !ocupado) {
+          codigoDetectado(codigo);
+        }
+
+      },
+
+      function() {}
+
+    );
+
+    activo = true;
+
+    document.getElementById("btnDetener")
+      .disabled = false;
+
+    estado("Enfoque el codigo de barras.");
+
+  } catch (e) {
+
+    estado("Error de camara: " + String(e));
+
+    document.getElementById("btnIniciar")
+      .disabled = false;
+
+  } finally {
+
+    ocupado = false;
+
+  }
+
+}
+
+async function detener() {
+
+  if (!activo || ocupado) return;
+
+  ocupado = true;
+
+  try {
+
+    await lector.stop();
+
+    activo = false;
+
+    lector.clear();
+
+    document.getElementById("btnIniciar")
+      .disabled = false;
+
+    document.getElementById("btnDetener")
+      .disabled = true;
+
+    estado("Camara detenida.");
+
+  } catch (e) {
+
+    estado("Error al detener: " + String(e));
+
+  } finally {
+
+    ocupado = false;
+
+  }
+
+}
+
+async function codigoDetectado(codigo) {
+
+  if (detectado) return;
+
+  detectado = true;
+
+  ultimoCodigo = String(codigo).trim();
+
+  document.getElementById("codigo")
+    .textContent = ultimoCodigo;
+
+  document.getElementById("btnCopiar")
+    .disabled = false;
+
+  if (navigator.vibrate) {
+
+    navigator.vibrate(200);
+
+  }
+
+  await detener();
+
+  estado("Codigo identificado correctamente.");
+
+}
+
+async function copiar() {
+
+  try {
+
+    await navigator.clipboard.writeText(
+      ultimoCodigo
+    );
+
+    estado("Codigo copiado.");
+
+  } catch (e) {
+
+    estado("Copie manualmente el codigo mostrado.");
+
+  }
+
+}
+
+</script>
+
+</body>
+</html>
